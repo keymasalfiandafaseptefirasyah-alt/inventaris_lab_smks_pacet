@@ -2245,7 +2245,7 @@ firebase.initializeApp(firebaseConfig);
         cloudDb.ref('simlab').on('value', (snapshot) => {
           const cloudData = snapshot.val();
 
-          // Jika database Firebase masih kosong (pertama kali dipakai), unggah data awal
+          // Jika database Firebase masih kosong, unggah data awal
           if (!cloudData) {
             cloudDb.ref('simlab').set({
               [STORAGE_KEYS.USERS]: state.users,
@@ -2258,7 +2258,7 @@ firebase.initializeApp(firebaseConfig);
             return;
           }
 
-          // Salin pembaruan dari Firebase ke penyimpanan lokal perangkat ini
+          // Salin pembaruan dari Firebase & pastikan formatnya tetap Array
           const syncKeys = [
             STORAGE_KEYS.USERS,
             STORAGE_KEYS.INVENTORY,
@@ -2268,19 +2268,19 @@ firebase.initializeApp(firebaseConfig);
             STORAGE_KEYS.ACTIVITIES
           ];
 
-        syncKeys.forEach((k) => {
-          const raw = cloudData[k];
-          let val;
-          if (raw === undefined || raw === null) {
-            val = (k === STORAGE_KEYS.USERS ? DEFAULT_USERS : []);
-          } else {
-            val = Array.isArray(raw) ? raw : Object.values(raw);
-          }
-          localStorage.setItem(k, JSON.stringify(val));
-        });
-        
-          // Perbarui state & tampilan layar secara otomatis
-          handleIncomingRealtimeSync('CLOUD_SYNC', isLocalCloudWrite);
+          syncKeys.forEach((k) => {
+            const raw = cloudData[k];
+            let val;
+            if (raw === undefined || raw === null) {
+              val = (k === STORAGE_KEYS.USERS ? DEFAULT_USERS : []);
+            } else {
+              val = Array.isArray(raw) ? raw : Object.values(raw);
+            }
+            localStorage.setItem(k, JSON.stringify(val));
+          });
+
+          // Gunakan 'ALL' agar layar & tabel langsung di-render ulang otomatis
+          handleIncomingRealtimeSync('ALL', isLocalCloudWrite);
         });
       }
 
@@ -2312,6 +2312,7 @@ firebase.initializeApp(firebaseConfig);
         }
       });
     }
+    
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str)
