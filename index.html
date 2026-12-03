@@ -2184,37 +2184,70 @@ firebase.initializeApp(firebaseConfig);
      * MODULE 2: APPLICATION STATE & UTILITY HELPERS
      * =========================================================================
      */
-    let state = {
-      currentUser: null,
-      users: [],
-      inventory: [],
-      loans: [],
-      maintenance: [],
-      reportHistory: [],
-      activities: [],
-      currentView: 'dashboard',
-      invPage: 1,
-      reportType: 'inventory',
-      revealedUserPasswords: {},
-      activeReportSnapshot: null,
-      syncChannel: null,
-      charts: {
-        category: null,
-        condition: null
-      }
-    };
+    let isLocalCloudWrite = false;
 
-    function safeParseJSON(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        if (!raw) return fallback;
-        return JSON.parse(raw);
-      } catch (e) {
-        return fallback;
+    function flashRealtimeSyncBadge() {
+      const badge = document.getElementById('realtime-sync-badge');
+      if (!badge) return;
+      badge.classList.add('ring-2', 'ring-emerald-400', 'scale-105');
+      setTimeout(() => {
+        badge.classList.remove('ring-2', 'ring-emerald-400', 'scale-105');
+      }, 600);
+    }
+
+    function broadcastRealtimeSync(key) {
+      if (state.syncChannel) {
+        try {
+          state.syncChannel.postMessage({ type: 'DATA_UPDATED', key });
+        } catch (e) {
+          console.warn('BroadcastChannel gagal mengirim pesan:', e);
+        }
       }
     }
 
-   let isLocalCloudWrite = false;
+    function handleIncomingRealtimeSync(key, silent = false) {
+      // Muat ulang data terbaru dari localStorage ke memori state
+      state.users = safeParseJSON(STORAGE_KEYS.USERS, DEFAULT_USERS);
+      state.inventory = safeParseJSON(STORAGE_KEYS.INVENTORY, []);
+      state.loans = safeParseJSON(STORAGE_KEYS.LOANS, []);
+      state.maintenance = safeParseJSON(STORAGE_KEYS.MAINTENANCE, []);
+      state.reportHistory = safeParseJSON(STORAGE_KEYS.REPORT_HISTORY, []);
+      state.activities = safeParseJSON(STORAGE_KEYS.ACTIVITIES, []);
+
+      if (!state.currentUser) return;
+
+      // Perbarui profil sesi aktif jika ada perubahan nama/role dari perangkat lain
+      const updatedCurrentUser = state.users.find(u => u.id === state.currentUser.id);
+      if (updatedCurrentUser) {
+        state.currentUser = updatedCurrentUser;
+        updateSidebarUserProfile();
+        applyRolePermissions();
+      }
+
+      updateSidebarBadges();
+      flashRealtimeSyncBadge();
+
+      // Render ulang tampilan yang sedang dibuka
+      if (state.currentView === 'dashboard') {
+        renderDashboard();
+      } else if (state.currentView === 'inventory') {
+        renderInventoryView();
+      } else if (state.currentView === 'loans') {
+        renderLoansView();
+      } else if (state.currentView === 'maintenance') {
+        renderMaintenanceView();
+      } else if (state.currentView === 'reports') {
+        renderReportFilterPreviewTable();
+      } else if (state.currentView === 'history') {
+        renderHistoryView();
+      } else if (state.currentView === 'users' && state.currentUser.role === 'Admin') {
+        renderUsersView();
+      }
+
+      if (!silent) {
+        showToast('Data tersinkronisasi secara real-time.', 'info');
+      }
+    }
 
     function saveState(key, data) {
       try {
@@ -2279,7 +2312,7 @@ firebase.initializeApp(firebaseConfig);
             localStorage.setItem(k, JSON.stringify(val));
           });
 
-          // Gunakan 'ALL' agar layar & tabel langsung di-render ulang otomatis
+          // Perbarui state & tampilan layar secara otomatis
           handleIncomingRealtimeSync('ALL', isLocalCloudWrite);
         });
       }
@@ -2312,7 +2345,7 @@ firebase.initializeApp(firebaseConfig);
         }
       });
     }
-    
+
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str)
@@ -2420,21 +2453,21 @@ firebase.initializeApp(firebaseConfig);
      * MODULE 3: STORAGE INITIALIZATION & AUTHENTICATION (RBAC)
      * =========================================================================
      */
-    function initStorage() {
+   function initStorage() {
       if (!localStorage.getItem(STORAGE_KEYS.USERS)) {
-        saveState(STORAGE_KEYS.USERS, DEFAULT_USERS);
+        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(DEFAULT_USERS));
       }
       if (!localStorage.getItem(STORAGE_KEYS.INVENTORY)) {
-        saveState(STORAGE_KEYS.INVENTORY, DEFAULT_INVENTORY);
+        localStorage.setItem(STORAGE_KEYS.INVENTORY, JSON.stringify(DEFAULT_INVENTORY));
       }
       if (!localStorage.getItem(STORAGE_KEYS.LOANS)) {
-        saveState(STORAGE_KEYS.LOANS, DEFAULT_LOANS);
+        localStorage.setItem(STORAGE_KEYS.LOANS, JSON.stringify(DEFAULT_LOANS));
       }
       if (!localStorage.getItem(STORAGE_KEYS.MAINTENANCE)) {
-        saveState(STORAGE_KEYS.MAINTENANCE, DEFAULT_MAINTENANCE);
+        localStorage.setItem(STORAGE_KEYS.MAINTENANCE, JSON.stringify(DEFAULT_MAINTENANCE));
       }
       if (!localStorage.getItem(STORAGE_KEYS.ACTIVITIES)) {
-        saveState(STORAGE_KEYS.ACTIVITIES, DEFAULT_ACTIVITIES);
+        localStorage.setItem(STORAGE_KEYS.ACTIVITIES, JSON.stringify(DEFAULT_ACTIVITIES));
       }
 
       state.users = safeParseJSON(STORAGE_KEYS.USERS, []);
