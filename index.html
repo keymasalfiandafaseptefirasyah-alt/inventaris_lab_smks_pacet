@@ -2268,13 +2268,17 @@ firebase.initializeApp(firebaseConfig);
             STORAGE_KEYS.ACTIVITIES
           ];
 
-          syncKeys.forEach((k) => {
-            const val = cloudData[k] !== undefined
-              ? cloudData[k]
-              : (k === STORAGE_KEYS.USERS ? DEFAULT_USERS : []);
-            localStorage.setItem(k, JSON.stringify(val));
-          });
-
+        syncKeys.forEach((k) => {
+          const raw = cloudData[k];
+          let val;
+          if (raw === undefined || raw === null) {
+            val = (k === STORAGE_KEYS.USERS ? DEFAULT_USERS : []);
+          } else {
+            val = Array.isArray(raw) ? raw : Object.values(raw);
+          }
+          localStorage.setItem(k, JSON.stringify(val));
+        });
+        
           // Perbarui state & tampilan layar secara otomatis
           handleIncomingRealtimeSync('CLOUD_SYNC', isLocalCloudWrite);
         });
